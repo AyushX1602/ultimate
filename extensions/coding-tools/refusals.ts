@@ -294,6 +294,34 @@ function nodeRefusal(
   }
 }
 
+export const legacyBacktickRefusal =
+  "Backticks (`…`) run as legacy command substitution in bash and silently strip Markdown code spans. Use `$(...)` if you want command substitution, or a single-quoted heredoc (`<<'EOF'`), single quotes, or escaped `\\`…\\`` for literal backticks."
+
+function hasLegacyBacktick(node: unknown): boolean {
+  if (!node || typeof node !== 'object') return false
+  if (Array.isArray(node)) return node.some(hasLegacyBacktick)
+  const raw =
+    'toJSON' in node && typeof (node as { toJSON?: unknown }).toJSON === 'function'
+      ? (node as { toJSON: () => unknown }).toJSON()
+      : node
+  if (!raw || typeof raw !== 'object') return false
+  const obj = raw as Record<string, unknown>
+  if (
+    obj.type === 'HereDoc' &&
+    typeof obj.delimiter === 'object' &&
+    obj.delimiter !== null &&
+    (obj.delimiter as Record<string, unknown>).quoted === true
+  )
+    return false
+  if (obj.type === 'CommandExpansion' && typeof obj.text === 'string' && obj.text.startsWith('`'))
+    return true
+  for (const [key, value] of Object.entries(obj)) {
+    if (key === 'pos' || key === 'end') continue
+    if (hasLegacyBacktick(value)) return true
+  }
+  return false
+}
+
 export function bashRefusal(
   command: string,
   flags: { interruptible?: boolean; background?: boolean },
@@ -310,6 +338,7 @@ export function bashRefusal(
     const found = nodeRefusal(statement, flags, homes)
     if (found) return found
   }
+  if (hasLegacyBacktick(script.commands)) return legacyBacktickRefusal
   return undefined
 }
 

@@ -105,3 +105,20 @@ it('refuses a command ending in &, and passes & inside a command or with backgro
   expect(refused('pnpm dev', { background: true })).toBeUndefined()
   expect(refused('pnpm dev &', { background: true })).toContain('leave out the trailing `&`')
 })
+
+it('refuses legacy backtick command substitution, and passes $(...), single quotes, escapes, and quoted heredocs', () => {
+  expect(
+    refused('gh pr comment 123 --body "Updated `config.yml` and bumped `timeout_ms`"'),
+  ).toContain('legacy command substitution')
+  expect(refused('cat <<EOF\nFixed `foo` in `bar.ts`\nEOF')).toContain(
+    'legacy command substitution',
+  )
+  expect(refused('echo `whoami`')).toContain('legacy command substitution')
+  expect(refused('FOO=`date` echo ok')).toContain('legacy command substitution')
+  expect(refused('echo $(echo `foo`)')).toContain('legacy command substitution')
+  expect(refused('echo ${FOO:-`date`}')).toContain('legacy command substitution')
+  expect(refused('echo "See $(date) here"')).toBeUndefined()
+  expect(refused('echo "See \\`foo\\` here"')).toBeUndefined()
+  expect(refused("echo 'See `foo` here'")).toBeUndefined()
+  expect(refused("cat <<'EOF'\nFixed `foo` in `bar.ts`\nEOF")).toBeUndefined()
+})
